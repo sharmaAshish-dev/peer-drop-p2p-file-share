@@ -28,7 +28,7 @@ run() { if [ "$DRY" = 1 ]; then echo "   [dry-run] $*"; else "$@"; fi; }
 
 [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
   die "Usage: $0 <subdomain.example.com> [--dry-run] [--no-certbot] (lowercase domain)"
-[ "$(id -u)" -ne 0 ] || die "Run as your normal user (the one that runs PM2), not root; the script uses sudo itself."
+# [ "$(id -u)" -ne 0 ] || die "Run as your normal user (the one that runs PM2), not root; the script uses sudo itself."
 
 APP=peerdrop
 PORT=$(node -p "require('./ecosystem.config.cjs').apps[0].env.PORT")

@@ -50,7 +50,9 @@ export function TransferView() {
           </div>
           <ProgressBar value={frac} thin />
           <div className="k-row-between k-mono k-xs k-dim">
-            <span>0 B</span>
+            <span>
+              {dv} {du} {e.role === 'guest' ? 'RECEIVED' : 'SENT'}
+            </span>
             <span>{totalLabel}</span>
           </div>
         </div>

@@ -14,6 +14,7 @@ import {
   ACK_EVERY,
   CHUNK,
   ChunkHasher,
+  BUFFERED_LOW,
   MAX_BUFFERED,
   READ_BLOCK,
   WINDOW_DIRECT,
@@ -138,6 +139,15 @@ export class PeerConn {
   /** True once the peer sent a frame that decrypted with our key, i.e. it holds the share key. */
   decryptedOnce = false;
   private failedFrames: ArrayBuffer[] = [];
+  /** Outgoing frames are serialized so a relay -> direct switch can't reorder them. */
+  private tx: Promise<void> = Promise.resolve();
+  private txDirect = false;
+  private txRelayFrames = 0;
+  private rxRelayFrames = 0;
+  /** After the peer switched to direct: its direct frames wait until all its relay frames are in. */
+  private rxRelayTarget = 0;
+  private heldDirect: ArrayBuffer[] = [];
+  private directAbandoned = false;
 
   constructor(
     private engine: PeerDropEngine,
@@ -166,6 +176,7 @@ export class PeerConn {
       if (s === 'failed') {
         if (!this.mode && this.initiator) this.fallback('ICE failed');
         else if (this.mode === 'direct') this.close('direct link failed');
+        else if (this.mode === 'relay') this.dropDirect('no direct path found; staying on relay');
       }
     };
     if (this.initiator) {
@@ -180,7 +191,7 @@ export class PeerConn {
 
   private fallback(why: string) {
     if (this.engine.settings.autoFallback) {
-      this.engine.log('warn', 'conn', `${this.label}: ${why} → switching to encrypted relay`);
+      this.engine.log('warn', 'conn', `${this.label}: ${why} → encrypted relay for now, still trying direct`);
       this.useRelay(true);
     } else {
       this.engine.log('err', 'conn', `${this.label}: ${why} (auto-fallback disabled)`);
@@ -191,10 +202,15 @@ export class PeerConn {
   private bindChannel(dc: RTCDataChannel) {
     this.dc = dc;
     dc.binaryType = 'arraybuffer';
-    dc.bufferedAmountLowThreshold = 1 << 20;
-    dc.onmessage = (ev) => this.onRaw(ev.data as ArrayBuffer);
+    dc.bufferedAmountLowThreshold = BUFFERED_LOW;
+    dc.onbufferedamountlow = () => this.engine.wake();
+    dc.onmessage = (ev) => this.onDirect(ev.data as ArrayBuffer | string);
     dc.onopen = () => {
-      if (this.mode !== 'relay') this.setMode('direct');
+      if (this.mode === 'relay') this.upgrade();
+      else {
+        this.txDirect = true;
+        this.setMode('direct');
+      }
     };
     dc.onclose = () => {
       if (this.mode === 'direct') this.close('channel closed');
@@ -206,8 +222,12 @@ export class PeerConn {
       if (d.kind === 'relay') return this.useRelay(false);
       if (d.kind === 'want-relay') return this.initiator && this.useRelay(true);
       if (!this.engine.settings.direct) return; // ignoring offers: we asked for relay
-      if (!this.pc) await this.start();
-      const pc = this.pc!;
+      if (!this.pc) {
+        if (this.directAbandoned) return; // late candidates for a direct attempt we gave up on
+        await this.start();
+      }
+      const pc = this.pc;
+      if (!pc) return;
       if (d.kind === 'offer') {
         await pc.setRemoteDescription(d.sdp);
         await pc.setLocalDescription(await pc.createAnswer());
@@ -230,14 +250,65 @@ export class PeerConn {
   }
 
   useRelay(notify: boolean) {
-    if (this.mode === 'relay' || this.state === 'closed') return;
+    if (this.mode || this.state === 'closed') return; // already linked (direct won the race) or gone
     if (this.timer) clearTimeout(this.timer);
     if (notify) this.engine.signal(this.id, { kind: 'relay' });
+    // Keep the direct attempt alive: slow networks often find a direct path after the timeout, and
+    // the link moves over to it mid-transfer (see upgrade()).
+    this.setMode('relay');
+  }
+
+  private dropDirect(why: string) {
+    if (!this.pc) return;
+    this.directAbandoned = true;
+    this.engine.log('info', 'conn', `${this.label}: ${why}`);
     this.dc?.close();
-    this.pc?.close();
+    this.pc.close();
     this.dc = null;
     this.pc = null;
-    this.setMode('relay');
+  }
+
+  /**
+   * Relay -> direct, once the DataChannel opens. The first direct message (plain text, inside the
+   * DTLS channel) says how many frames we relayed, so the peer can hold our direct frames until
+   * every relayed one is processed. Frames stay in order and remain end-to-end encrypted.
+   */
+  private upgrade() {
+    this.tx = this.tx.then(() => {
+      const dc = this.dc;
+      if (this.state === 'closed' || !dc || dc.readyState !== 'open' || this.txDirect) return;
+      dc.send(JSON.stringify({ relayed: this.txRelayFrames }));
+      this.txDirect = true;
+      this.mode = 'direct';
+      this.engine.log('ok', 'conn', `${this.label}: direct P2P link found, moved off the relay`);
+      this.engine.wake();
+      this.engine.changed();
+    });
+  }
+
+  private onDirect(data: ArrayBuffer | string) {
+    if (typeof data === 'string') {
+      try {
+        const n = Number((JSON.parse(data) as { relayed?: unknown }).relayed);
+        if (Number.isSafeInteger(n) && n >= 0) this.rxRelayTarget = n;
+      } catch {
+        /* ignore malformed */
+      }
+      return this.releaseDirect();
+    }
+    if (this.rxRelayFrames < this.rxRelayTarget) this.heldDirect.push(data);
+    else this.onRaw(data);
+  }
+
+  onRelayFrame(buf: ArrayBuffer) {
+    this.rxRelayFrames++;
+    this.onRaw(buf);
+    if (this.heldDirect.length) this.releaseDirect();
+  }
+
+  private releaseDirect() {
+    if (this.rxRelayFrames < this.rxRelayTarget) return;
+    for (const b of this.heldDirect.splice(0)) this.onRaw(b);
   }
 
   private setMode(mode: 'direct' | 'relay') {
@@ -256,16 +327,23 @@ export class PeerConn {
     return this.mode === 'direct' ? (this.dc?.bufferedAmount ?? 0) : 0;
   }
 
-  async sendFrame(plain: Uint8Array) {
-    if (this.state !== 'connected' || !this.mode) throw new Cancelled('not connected');
-    const sealed = await seal(this.key, plain);
-    if (this.mode === 'direct') {
-      if (this.dc?.readyState !== 'open') throw new Cancelled('channel closed');
-      this.dc.send(sealed as Uint8Array<ArrayBuffer>);
-    } else {
-      this.engine.socket?.emit('relay', this.id, sealed.buffer as ArrayBuffer);
-    }
-    this.bytesOut += sealed.length;
+  sendFrame(plain: Uint8Array): Promise<void> {
+    if (this.state !== 'connected' || !this.mode) return Promise.reject(new Cancelled('not connected'));
+    const sealing = seal(this.key, plain); // encrypt in parallel; only the hand-off is serialized
+    const sent = this.tx.then(async () => {
+      const sealed = await sealing;
+      if (this.state !== 'connected') throw new Cancelled('not connected');
+      if (this.txDirect) {
+        if (this.dc?.readyState !== 'open') throw new Cancelled('channel closed');
+        this.dc.send(sealed as Uint8Array<ArrayBuffer>);
+      } else {
+        this.engine.socket?.emit('relay', this.id, sealed.buffer as ArrayBuffer);
+        this.txRelayFrames++;
+      }
+      this.bytesOut += sealed.length;
+    });
+    this.tx = sent.catch(() => {});
+    return sent;
   }
 
   send(msg: Control) {
@@ -326,6 +404,7 @@ export class PeerConn {
     if (this.timer) clearTimeout(this.timer);
     this.state = 'closed';
     if (this.upload) this.upload.cancel = true;
+    this.engine.wake();
     this.dc?.close();
     this.pc?.close();
     this.engine.onPeerClosed(this, reason);
@@ -480,7 +559,7 @@ export class PeerDropEngine {
     s.on('peerJoined', ({ peerId }) => this.onPeerJoined(peerId));
     s.on('peerLeft', ({ peerId }) => this.peers.get(peerId)?.close('left'));
     s.on('signal', ({ senderId, data }) => this.peers.get(senderId)?.handleSignal(data));
-    s.on('relay', (senderId, payload) => this.peers.get(senderId)?.onRaw(payload));
+    s.on('relay', (senderId, payload) => this.peers.get(senderId)?.onRelayFrame(payload));
     s.on('roomClosed', ({ reason }) => {
       if (this.role !== 'guest') return;
       const busy = this.download !== null;
@@ -900,6 +979,7 @@ export class PeerDropEngine {
         break;
       case 'ack':
         if (p.upload && typeof msg.chunks === 'number') p.upload.chunksAcked = Math.max(p.upload.chunksAcked, msg.chunks);
+        this.wake();
         return;
       case 'pause':
       case 'resume':
@@ -1091,7 +1171,9 @@ export class PeerDropEngine {
       }
       const window = p.mode === 'relay' ? WINDOW_RELAY : WINDOW_DIRECT;
       if (up.chunksSent - up.chunksAcked >= window || p.buffered() > MAX_BUFFERED) {
-        await sleep(4);
+        // Woken by an ack or the channel draining, not by polling: background tabs throttle
+        // timers to ~1/s, which used to cap transfers at a few MB/s when the sender switched tabs.
+        await this.nap(1000);
         continue;
       }
       const userCap = this.settings.uploadCapMBs * 1e6;
@@ -1109,6 +1191,23 @@ export class PeerDropEngine {
       }
       return;
     }
+  }
+
+  private wakers = new Set<() => void>();
+  /** Wait until wake() or the timeout, whichever comes first. */
+  private nap(ms: number) {
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(t);
+        this.wakers.delete(done);
+        resolve();
+      };
+      const t = setTimeout(done, ms);
+      this.wakers.add(done);
+    });
+  }
+  wake() {
+    for (const f of [...this.wakers]) f();
   }
 
   // ================================================================ controls

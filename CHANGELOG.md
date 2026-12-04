@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
 - CI uses `actions/checkout@v7` and `actions/setup-node@v7`.
 
 ### Fixed
+- A transfer that fell back to the relay stayed there even when a direct path appeared seconds
+  later (common on busy Wi-Fi). The direct attempt now keeps going and the link moves to it
+  mid-transfer, without reordering frames.
+- Sending no longer polls on a timer, so a sender tab in the background (where browsers throttle
+  timers to about once a second) keeps full speed.
+- The progress bar showed `0 B` instead of the amount transferred.
 - `tsx` is now a runtime dependency, so production installs without dev dependencies can start.
 
 ## [0.1.0] - 2026-12-04

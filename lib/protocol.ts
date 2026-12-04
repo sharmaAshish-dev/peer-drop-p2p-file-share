@@ -7,7 +7,8 @@ export const READ_BLOCK = CHUNK * 32; // read 2 MiB from disk at a time
 export const ACK_EVERY = 32;
 export const WINDOW_DIRECT = 256; // max un-acked chunks in flight (~16 MiB)
 export const WINDOW_RELAY = 64; // ~4 MiB through the relay
-export const MAX_BUFFERED = 4 * 1024 * 1024;
+export const MAX_BUFFERED = 8 * 1024 * 1024; // DataChannel send buffer ceiling (Chrome closes the channel at 16 MiB)
+export const BUFFERED_LOW = 2 * 1024 * 1024; // refill when the buffer drains to this
 
 export interface FileMeta {
   idx: number;
