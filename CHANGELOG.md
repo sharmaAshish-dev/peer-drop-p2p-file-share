@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
+### Added
+- Dark mode. It follows the device setting by default; a header button switches it, and Node Settings
+  offers System, Light or Dark. The choice is applied before the first paint, so there is no flash.
+- Installable app (PWA): web app manifest, home-screen icons, and a service worker that lets the app
+  open without a connection. Node Settings shows an Install button where the browser supports it, and
+  Add to Home Screen instructions on iOS.
+
 ## [0.1.2] - 2026-12-05
 
 ### Added
@@ -54,7 +63,8 @@ First public release.
   limits, and dropping peers that can't prove they hold the key.
 - Security headers (CSP, HSTS in production), a JSON health check, graceful shutdown, tests and CI.
 
-[Unreleased]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/releases/tag/v0.1.0

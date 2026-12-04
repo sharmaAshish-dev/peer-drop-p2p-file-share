@@ -7,6 +7,8 @@ import { SettingsView } from './SettingsView';
 import { SwarmView } from './SwarmView';
 import { TransferView } from './TransferView';
 import { fmtBytes } from '@/lib/protocol';
+import { startPwa } from '@/lib/pwa';
+import { setThemePref, useTheme } from '@/lib/theme';
 import { APP_VERSION, RELEASE_URL } from '@/lib/version';
 import { Btn, Icon, Label, LiveDot, spring, useEngine } from './ui';
 
@@ -55,6 +57,17 @@ async function filesFromDataTransfer(dt: DataTransfer): Promise<{ file: File; pa
   return out;
 }
 
+/** One-tap switch between light and dark (Node Settings also offers "System"). */
+function ThemeButton() {
+  const { theme } = useTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button className="k-icon-btn k-theme-btn" onClick={() => setThemePref(next)} aria-label={`Switch to ${next} theme`} title={`Switch to ${next} theme`}>
+      {theme === 'dark' ? <Icon.Sun size={16} /> : <Icon.Moon size={16} />}
+    </button>
+  );
+}
+
 function TopBar({ onUser }: { onUser: () => void }) {
   const e = useEngine();
   const tone = e.socketState === 'online' ? 'on' : e.socketState === 'connecting' ? 'wait' : 'off';
@@ -71,6 +84,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
         <span className={`k-signal ${tone}`} title={`Signaling ${e.socketState}`}>
           <Icon.Signal size={18} />
         </span>
+        <ThemeButton />
         <button className="k-icon-btn boxed" onClick={onUser} aria-label="Node settings">
           <Icon.User size={15} />
         </button>
@@ -179,6 +193,7 @@ export function PeerDropApp() {
   const [dragging, setDragging] = useState<{ count: number; guest: boolean } | null>(null);
 
   useEffect(() => e.start(), [e]);
+  useEffect(() => startPwa(), []);
 
   // Deep linking: the current view lives in ?view= so refresh, back/forward and shared URLs keep it.
   // URL() preserves the #fragment, which carries the share key for receivers.
@@ -319,6 +334,7 @@ export function PeerDropApp() {
                 <h1>{current.title}</h1>
               </div>
               <div className="k-row gap">
+                <ThemeButton />
                 <StatusPill />
                 {e.shareLink && (
                   <Btn onClick={() => setInvite(true)}>

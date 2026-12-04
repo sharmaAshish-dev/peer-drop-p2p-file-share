@@ -2,6 +2,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { fmtBytes, shortId } from '@/lib/protocol';
 import { APP_VERSION, RELEASE_URL } from '@/lib/version';
+import { promptInstall, useInstallState } from '@/lib/pwa';
+import { setThemePref, useTheme, type ThemePref } from '@/lib/theme';
 import { AnimatedNumber, Btn, fmtClock, Icon, Label, Panel, ProgressBar, Sparkline, Split, Toggle, useEngine } from './ui';
 
 function NumberField({ label, value, min, max, onChange, suffix }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; suffix?: string }) {
@@ -25,8 +27,16 @@ function NumberField({ label, value, min, max, onChange, suffix }: { label: stri
   );
 }
 
+const THEME_OPTIONS: [ThemePref, string, (p: { size?: number }) => React.ReactNode][] = [
+  ['system', 'SYSTEM', Icon.Monitor],
+  ['light', 'LIGHT', Icon.Sun],
+  ['dark', 'DARK', Icon.Moon],
+];
+
 export function SettingsView() {
   const e = useEngine();
+  const { pref: themePref } = useTheme();
+  const install = useInstallState();
   const s = e.settings;
   const uptime = e.uptimeRatio * 100;
   const linkMs = e.lastOnlineAt ? Date.now() - e.lastOnlineAt : 0;
@@ -185,7 +195,45 @@ export function SettingsView() {
       </Panel>
 
       <Panel className="k-group">
-        <Label className="k-group-title">05_ABOUT</Label>
+        <Label className="k-group-title">05_APPEARANCE_&amp;_APP</Label>
+        <div className="k-setting">
+          <div>
+            <strong>Theme</strong>
+            <small>System follows your device&apos;s light or dark setting.</small>
+          </div>
+          <div className="k-seg" role="group" aria-label="Theme">
+            {THEME_OPTIONS.map(([value, label, Ico]) => (
+              <button key={value} aria-pressed={themePref === value} onClick={() => setThemePref(value)}>
+                <Ico size={13} /> {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="k-setting">
+          <div>
+            <strong>Install PeerDrop</strong>
+            <small>
+              {install === 'installed'
+                ? 'Installed: PeerDrop opens in its own window and loads without a connection.'
+                : install === 'ios'
+                  ? 'In Safari, tap Share, then Add to Home Screen.'
+                  : install === 'available'
+                    ? 'Add PeerDrop to your home screen or dock, with its own window.'
+                    : 'Use your browser menu to install, or open PeerDrop in Chrome, Edge or Safari.'}
+            </small>
+          </div>
+          {install === 'available' ? (
+            <Btn onClick={() => promptInstall()}>
+              <Icon.Download /> INSTALL
+            </Btn>
+          ) : (
+            <span className={`k-tag ${install === 'installed' ? 'tag-ok' : 'tag-waiting'}`}>{install === 'installed' ? 'INSTALLED' : 'APP'}</span>
+          )}
+        </div>
+      </Panel>
+
+      <Panel className="k-group">
+        <Label className="k-group-title">06_ABOUT</Label>
         <div className="k-setting">
           <div>
             <strong>PeerDrop v{APP_VERSION}</strong>

@@ -42,7 +42,7 @@ sender browser ──Socket.IO (signaling only)── Node server ──── r
 - **Transfer.** 64 KiB chunks with an ack window and DataChannel backpressure. Each file is verified with a
   chunk-tree SHA-256 (SHA-256 over per-chunk SHA-256s), checked before the "verified" badge appears.
 - **Relay fallback.** If no direct path appears in 8 s (or a receiver disables direct P2P), frames go through the
-  server, still encrypted.
+  server, still encrypted. The direct attempt keeps going, and the transfer moves onto it as soon as it connects.
 - **Downloads.** Chromium can stream straight into a folder (File System Access API, no memory limit).
   Other browsers buffer in memory and save each file.
 
@@ -92,6 +92,11 @@ Step-by-step guide for your own server with PM2 and an HTTPS proxy: **[docs/DEPL
   `kick <id>`, `relay <id>`, `ping`, `whoami`, `clear`.
 - **Layout:** a web app with a sidebar and page header from 960 px wide; a phone app view with bottom navigation below that.
 - **Deep links:** the current view is in `?view=` (back/forward and refresh keep it). Keys `1`–`4` switch views.
+- **Dark mode:** follows the device setting; the sun/moon button in the header switches it, and Node Settings
+  offers System, Light or Dark (saved in the browser).
+- **Install as an app (PWA):** Chrome and Edge offer INSTALL in Node Settings; on iPhone and iPad use Safari's
+  Share → Add to Home Screen. The installed app opens in its own window and loads without a connection (transfers
+  still need one). The service worker (`public/sw.js`) caches only the app page and build assets.
 
 ## Project layout
 
