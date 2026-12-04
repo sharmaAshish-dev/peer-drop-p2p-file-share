@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Added
 - License, code of conduct, contributing guide, security policy, issue and pull request templates,
   and Dependabot configuration.
@@ -47,5 +49,6 @@ First public release.
   limits, and dropping peers that can't prove they hold the key.
 - Security headers (CSP, HSTS in production), a JSON health check, graceful shutdown, tests and CI.
 
-[Unreleased]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/releases/tag/v0.1.0
