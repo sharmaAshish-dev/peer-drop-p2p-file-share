@@ -1,0 +1,39 @@
+{
+  "name": "peerdrop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Peer-to-peer, end-to-end encrypted file transfer in the browser",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server/index.ts",
+    "build": "next build",
+    "start": "NODE_ENV=production tsx server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=20.9"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "motion": "^15.0.0",
+    "next": "^16.5.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "^8.23.1"
+    }
+  }
+}

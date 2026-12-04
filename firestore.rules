@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// PeerDrop only touches Firestore from the server, through the Admin SDK (which bypasses these
+// rules). No browser or client SDK should ever read or write it, so deny everything.
+// Deploy: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

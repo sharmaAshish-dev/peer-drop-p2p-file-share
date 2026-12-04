@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# Secrets: never commit these. (gitignore has no inline comments, so keep notes on their own line.)
+.env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-admin*.json
+*-adminsdk-*.json
