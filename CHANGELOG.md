@@ -9,9 +9,16 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - License, code of conduct, contributing guide, security policy, issue and pull request templates,
   and Dependabot configuration.
+- PM2 support: `ecosystem.config.cjs` (single instance, graceful shutdown, loopback bind),
+  `scripts/deploy.sh` for updates, `scripts/setup-nginx.sh` to serve a subdomain through nginx
+  with HTTPS on a server shared with other sites, and a deployment guide in `docs/DEPLOY.md`.
+  The PM2 port comes from `.env` and defaults to 3750.
 
 ### Changed
 - CI uses `actions/checkout@v7` and `actions/setup-node@v7`.
+
+### Fixed
+- `tsx` is now a runtime dependency, so production installs without dev dependencies can start.
 
 ## [0.1.0] - 2026-12-04
 
