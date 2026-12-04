@@ -7,6 +7,7 @@ import { SettingsView } from './SettingsView';
 import { SwarmView } from './SwarmView';
 import { TransferView } from './TransferView';
 import { fmtBytes } from '@/lib/protocol';
+import { APP_VERSION, RELEASE_URL } from '@/lib/version';
 import { Btn, Icon, Label, LiveDot, spring, useEngine } from './ui';
 
 type Tab = 'rooms' | 'transfer' | 'swarm' | 'settings';
@@ -91,6 +92,9 @@ function Sidebar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
         </motion.span>
         <span>PEERDROP</span>
         <span className="k-brand-sub">P2P</span>
+        <a className="k-version" href={RELEASE_URL} target="_blank" rel="noopener noreferrer" title="Release notes">
+          v{APP_VERSION}
+        </a>
       </div>
       <nav className="k-side-nav" aria-label="Sections">
         {TABS.map((t, i) => (

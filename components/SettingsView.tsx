@@ -1,6 +1,7 @@
 'use client';
 import { AnimatePresence, motion } from 'motion/react';
 import { fmtBytes, shortId } from '@/lib/protocol';
+import { APP_VERSION, RELEASE_URL } from '@/lib/version';
 import { AnimatedNumber, Btn, fmtClock, Icon, Label, Panel, ProgressBar, Sparkline, Split, Toggle, useEngine } from './ui';
 
 function NumberField({ label, value, min, max, onChange, suffix }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; suffix?: string }) {
@@ -180,6 +181,19 @@ export function SettingsView() {
             <Label>BYTES SERVED</Label>
             <strong className="k-mid">{fmtBytes(lifetime.bytes)}</strong>
           </div>
+        </div>
+      </Panel>
+
+      <Panel className="k-group">
+        <Label className="k-group-title">05_ABOUT</Label>
+        <div className="k-setting">
+          <div>
+            <strong>PeerDrop v{APP_VERSION}</strong>
+            <small>Open source under the MIT license.</small>
+          </div>
+          <a className="k-version" href={RELEASE_URL} target="_blank" rel="noopener noreferrer">
+            RELEASE NOTES
+          </a>
         </div>
       </Panel>
         </>

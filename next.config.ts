@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs';
 import type { NextConfig } from 'next';
+
+// Only the version string reaches the browser, not the rest of package.json.
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
 
 const dev = process.env.NODE_ENV !== 'production';
 
@@ -35,6 +39,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

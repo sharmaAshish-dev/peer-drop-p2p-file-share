@@ -382,6 +382,9 @@ textarea { resize: vertical; min-height: 54px; }
 .k-side-card small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
 .k-side-code { font-family: var(--font-mono); font-size: 16px; margin: 2px 0 4px; }
 .k-side-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 10px 8px 0; border-top: 1px solid var(--line); }
+.k-brand .k-version { margin-left: auto; letter-spacing: 0.04em; }
+.k-version { font-family: var(--font-mono), monospace; font-size: 11px; color: var(--muted); text-decoration: none; padding: 2px 4px; border-radius: var(--radius); }
+.k-version:hover, .k-version:focus-visible { color: var(--primary); text-decoration: underline; }
 .k-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .k-dot.online { background: var(--primary); box-shadow: 0 0 0 3px rgba(42, 107, 136, 0.18); }
 .k-dot.connecting { background: var(--warn); }
