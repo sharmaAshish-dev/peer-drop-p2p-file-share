@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- License, code of conduct, contributing guide, security policy, issue and pull request templates,
+  and Dependabot configuration.
+
+### Changed
+- CI uses `actions/checkout@v7` and `actions/setup-node@v7`.
+
+## [0.1.0] - 2026-12-04
+
+First public release.
+
+### Added
+- Browser-to-browser file transfer over WebRTC DataChannels, with an end-to-end encrypted WebSocket
+  relay fallback when no direct path is found.
+- AES-256-GCM encryption of every frame, with the key carried only in the share link's `#fragment`;
+  optional password.
+- Multiple receivers per session, file selection, an encrypted message, and SHA-256 chunk-tree
+  verification of every file.
+- Drag and drop of files and folders, paste to add, drag to reorder, and dragging received files
+  out to the desktop (Chromium).
+- Live dashboard: Session Room, Live Transfer, Peer Swarm and Node Settings, as a desktop web app
+  with a phone layout.
+- Optional Firestore metadata store (room status, sizes, transfer counts, session history), with an
+  in-memory fallback.
+- Abuse controls: origin allow-list, per-IP connection cap, relay byte budget, per-socket rate
+  limits, and dropping peers that can't prove they hold the key.
+- Security headers (CSP, HSTS in production), a JSON health check, graceful shutdown, tests and CI.
+
+[Unreleased]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/releases/tag/v0.1.0

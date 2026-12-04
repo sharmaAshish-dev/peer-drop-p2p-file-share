@@ -1,5 +1,8 @@
 # PeerDrop
 
+[![CI](https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/actions/workflows/ci.yml/badge.svg)](https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Peer-to-peer, end-to-end encrypted file transfer in the browser: files stream directly between
 devices, with passwords, many receivers at once, an encrypted relay fallback and
 a live telemetry dashboard (the "Kinetic Grid" design).
@@ -101,3 +104,18 @@ lib/engine.ts             client engine: WebRTC peers, relay, transfers, telemet
 components/*              Kinetic Grid UI (Rooms, Transfer, Swarm, Settings) with Motion
 test/*                    node:test suites
 ```
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and where things
+live, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Notable changes are listed in the
+[CHANGELOG](CHANGELOG.md).
+
+## Security
+
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), which also
+explains what PeerDrop does and doesn't protect against.
+
+## License
+
+[MIT](LICENSE)

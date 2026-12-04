@@ -1,0 +1,56 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems go through [SECURITY.md](../blob/main/SECURITY.md), not here.**
+        Please remove share links (anything after `#`) and private file names before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sender: drop a 2 GB folder, open session
+        2. Receiver: open the link on a phone
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Which side had the problem?
+      options: [Sender, Receiver, Both, Not sure]
+    validations:
+      required: true
+  - type: dropdown
+    id: link
+    attributes:
+      label: Connection type (PROTOCOL tile)
+      options: [WEBRTC / UDP (direct), RELAY / WSS, MIXED, Never connected, Not sure]
+  - type: input
+    id: env
+    attributes:
+      label: Browser, OS and device for each side
+      placeholder: "Sender: Chrome 131, macOS 15. Receiver: Safari, iOS 18"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "0.1.0, or a commit SHA if self-hosted"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: From the in-app system log (Node Settings → Connection log → Export). Redact anything private.
+      render: text
