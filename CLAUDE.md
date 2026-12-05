@@ -19,6 +19,7 @@ pm2 start peerdrop / pm2 stop peerdrop
 pm2 logs / pm2 status / pm2 monit
 pm2 save                         # Save process list
 pm2 resurrect                    # Restore saved list
+./setup.sh [sub.domain]          # Install the first time, upgrade every time after
 ./scripts/deploy.sh              # Pull, build, restart, health-check
 ./scripts/setup-nginx.sh <sub.domain> [--dry-run]   # nginx site + HTTPS
 ```

@@ -74,7 +74,15 @@ are not supported in `.gitignore`, so a line like `.env # secret` does not ignor
 
 ## Deploying to production
 
-Step-by-step guide for your own server with PM2 and an HTTPS proxy: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+One command installs PeerDrop on a Linux server (PM2, nginx and HTTPS for your subdomain), and the same
+command upgrades it later:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sharmaAshish-dev/peer-drop-p2p-file-share/main/setup.sh | bash -s -- peerdrop.example.com
+```
+
+Or from a checkout: `./setup.sh peerdrop.example.com`. Details, options and the manual route:
+**[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 - **HTTPS is required.** WebCrypto and WebRTC need a secure context. Terminate TLS at a proxy (set `TRUST_PROXY=1`) or set `TLS_CERT`/`TLS_KEY`. Production responses send HSTS.
 - **Run one instance** (or use sticky sessions with a Socket.IO Redis adapter). Live room membership lives in memory, so a restart or deploy ends active sessions. Clients are told ("server restarted").

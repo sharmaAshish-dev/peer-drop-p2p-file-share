@@ -12,6 +12,36 @@ browser ──HTTPS/WSS──▶ nginx :443 (peerdrop.example.com) ──▶ Pee
 HTTPS is required: browsers only allow the encryption and WebRTC APIs PeerDrop uses on secure
 origins.
 
+## Quick start: one command to install or upgrade
+
+Point your subdomain's DNS `A` record at the server, make sure Node.js 20.9+ (22 LTS recommended), git and
+nginx are installed, then run on the server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sharmaAshish-dev/peer-drop-p2p-file-share/main/setup.sh | bash -s -- peerdrop.example.com
+```
+
+The first run downloads PeerDrop (to `/var/www/peerdrop` as root, `~/peerdrop` otherwise), creates `.env`
+(with `TRUST_PROXY=1`), installs PM2 if missing, builds, starts the `peerdrop` PM2 app, sets up the nginx site
+and HTTPS for your subdomain, and checks `/healthz`.
+
+**Every later run upgrades** the existing install: pull, reinstall dependencies only if they changed, build,
+restart only `peerdrop`, health check. Run it the same way, or from the folder: `./setup.sh peerdrop.example.com`.
+
+| Option | Effect |
+|---|---|
+| *(no domain)* | App only on `127.0.0.1:3750`, no nginx |
+| `--dir <path>` | Install somewhere else |
+| `--branch <name>` | Install a different branch |
+| `--no-nginx` | Never touch nginx or certbot |
+
+It never overwrites an existing `.env`, never restarts other PM2 apps, and refuses to start a second copy if
+PeerDrop already runs from another folder. Prefer to read a script before running it? Download it first:
+`curl -fsSLO https://raw.githubusercontent.com/sharmaAshish-dev/peer-drop-p2p-file-share/main/setup.sh`, then
+`bash setup.sh peerdrop.example.com`.
+
+The sections below are the same steps done by hand.
+
 ## How this stays out of your other projects' way
 
 | Shared resource | What PeerDrop does |
@@ -32,7 +62,7 @@ origins.
 
 ## 2. Get the code and build
 
-Run these as the same user that runs your other PM2 apps (not root):
+Run these as the same user that runs your other PM2 apps (root works too):
 
 ```bash
 git clone https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share.git ~/peerdrop

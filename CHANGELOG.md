@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `setup.sh`: one command that installs PeerDrop on a server the first time (code, `.env`, PM2, build,
+  nginx and HTTPS for a subdomain, health check) and upgrades it on every later run. Works from a checkout
+  or as `curl … | bash`, and refuses to start a second copy if PeerDrop already runs elsewhere.
+
+### Changed
+- `scripts/setup-nginx.sh` runs as root without `sudo`, and uses `sudo` only for other users.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

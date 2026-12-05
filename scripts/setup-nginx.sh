@@ -5,7 +5,7 @@
 #   ./scripts/setup-nginx.sh peerdrop.example.com --dry-run    # only show checks and the config
 #   ./scripts/setup-nginx.sh peerdrop.example.com --no-certbot # skip the HTTPS step
 #
-# Run as the user that runs PM2 (not root); sudo is used only for nginx and certbot.
+# Run as the user that runs PM2. As root it runs nginx and certbot directly; otherwise through sudo.
 # It only ever writes its own site file, validates with `nginx -t` before reloading, and removes
 # its file again if validation fails, so other sites keep working.
 set -euo pipefail
@@ -28,7 +28,12 @@ run() { if [ "$DRY" = 1 ]; then echo "   [dry-run] $*"; else "$@"; fi; }
 
 [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
   die "Usage: $0 <subdomain.example.com> [--dry-run] [--no-certbot] (lowercase domain)"
-# [ "$(id -u)" -ne 0 ] || die "Run as your normal user (the one that runs PM2), not root; the script uses sudo itself."
+# Privileged steps (nginx files, reload, certbot): direct as root, via sudo otherwise.
+SUDO=""
+if [ "$(id -u)" -ne 0 ]; then
+  command -v sudo >/dev/null || die "Run as root, or install sudo: nginx and certbot need root."
+  SUDO=sudo
+fi
 
 APP=peerdrop
 PORT=$(node -p "require('./ecosystem.config.cjs').apps[0].env.PORT")
@@ -81,7 +86,7 @@ fi
 
 WRITE_CONF=1
 if [ -e "$CONF" ]; then
-  if sudo grep -q "$MARKER" "$CONF"; then
+  if $SUDO grep -q "$MARKER" "$CONF"; then
     info "$CONF already exists (from an earlier run); leaving it as is"
     WRITE_CONF=0
   else
@@ -91,12 +96,12 @@ fi
 
 if [ "$WRITE_CONF" = 1 ] && [ -d /etc/nginx ]; then
   DOMAIN_RE=${DOMAIN//./\\.}
-  CLASH=$(sudo grep -rlE "server_name[^;]*[[:space:]]${DOMAIN_RE}([[:space:]]|;)" /etc/nginx 2>/dev/null |
+  CLASH=$($SUDO grep -rlE "server_name[^;]*[[:space:]]${DOMAIN_RE}([[:space:]]|;)" /etc/nginx 2>/dev/null |
     grep -vxF -e "$CONF" -e "${LINK:-/nonexistent}" || true)
   [ -z "$CLASH" ] || die "$DOMAIN is already configured in: $CLASH"
 
   # The existing config must be valid before we add anything, or we can't tell whose fault a failure is.
-  sudo "$NGINX" -t >/dev/null 2>&1 || die "nginx -t already fails before any change. Fix the existing config first: sudo nginx -t"
+  $SUDO "$NGINX" -t >/dev/null 2>&1 || die "nginx -t already fails before any change. Fix the existing config first: sudo nginx -t"
 fi
 
 # DNS (informational: certbot needs the subdomain to point at this server).
@@ -179,24 +184,24 @@ if [ "$WRITE_CONF" = 1 ]; then
     trap 'rm -f "$TMP"' EXIT
     render > "$TMP"
     info "Writing $CONF"
-    sudo install -m 644 "$TMP" "$CONF"
-    [ -n "$LINK" ] && sudo ln -sfn "$CONF" "$LINK"
-    if ! sudo "$NGINX" -t; then
-      sudo rm -f "$CONF" ${LINK:+"$LINK"}
+    $SUDO install -m 644 "$TMP" "$CONF"
+    [ -n "$LINK" ] && $SUDO ln -sfn "$CONF" "$LINK"
+    if ! $SUDO "$NGINX" -t; then
+      $SUDO rm -f "$CONF" ${LINK:+"$LINK"}
       die "nginx rejected the new site, so it was removed again. Other sites are untouched."
     fi
     info "Reloading nginx (other sites keep running)"
-    sudo systemctl reload nginx 2>/dev/null || sudo "$NGINX" -s reload
+    $SUDO systemctl reload nginx 2>/dev/null || $SUDO "$NGINX" -s reload
   fi
 fi
 
 # --------------------------------------------------------------------------- HTTPS
 if [ "$CERTBOT" = 1 ]; then
-  if [ -e "$CONF" ] && sudo grep -q "ssl_certificate" "$CONF"; then
+  if [ -e "$CONF" ] && $SUDO grep -q "ssl_certificate" "$CONF"; then
     info "HTTPS is already configured for $DOMAIN"
   elif command -v certbot >/dev/null; then
     info "Requesting a certificate for $DOMAIN (certbot edits only this site's file)"
-    run sudo certbot --nginx -d "$DOMAIN" --redirect
+    run $SUDO certbot --nginx -d "$DOMAIN" --redirect
   else
     warn "certbot isn't installed. Install it (Ubuntu: sudo apt install certbot python3-certbot-nginx), then run:"
     warn "  sudo certbot --nginx -d $DOMAIN --redirect"
