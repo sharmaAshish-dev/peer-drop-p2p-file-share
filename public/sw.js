@@ -2,12 +2,73 @@
 //
 // What it caches: the app page (network first, so updates show at once) and Next's build assets,
 // whose file names change with every build. What it never touches: the signaling/relay WebSocket
-// (/socket.io/), the health check, and anything from another origin. File data never passes
-// through HTTP, and the share key lives in the URL #fragment, which is never part of a request,
-// so neither can end up in a cache.
+// (/socket.io/), the health check, and anything from another origin. File data only crosses HTTP
+// as a streamed download this worker answers itself (never fetched, never cached), and the share
+// key lives in the URL #fragment, which is never part of a request, so neither can end up in a cache.
 const SHELL = 'peerdrop-shell-v1';
 const STATIC = 'peerdrop-static-v1';
 const STATIC_MAX = 120; // old builds' assets are trimmed beyond this
+
+// Streamed downloads: the page posts { type: 'peerdrop-dl', id, size, mime, disposition } with a
+// MessagePort, then opens /__peerdrop/dl/<id> in a hidden iframe. The decrypted file flows
+// page -> port -> ReadableStream -> the browser's download manager, never into a cache.
+const DL = '/__peerdrop/dl/';
+const downloads = new Map(); // id -> { port, size, mime, disposition }; consumed on first fetch
+
+self.addEventListener('message', (event) => {
+  const d = event.data;
+  if (!d || d.type !== 'peerdrop-dl' || typeof d.id !== 'string' || !event.ports[0]) return; // 'peerdrop-ping' only keeps us alive
+  downloads.set(d.id, { port: event.ports[0], size: d.size, mime: d.mime, disposition: d.disposition });
+  event.ports[0].postMessage({ pulled: 0 }); // tells the page the entry exists, so the iframe can't race it
+});
+
+function download(id) {
+  const dl = downloads.get(id);
+  if (!dl) return new Response(null, { status: 404 });
+  downloads.delete(id);
+  const { port } = dl;
+  let enqueued = 0;
+  const body = new ReadableStream(
+    {
+      start(controller) {
+        port.onmessage = ({ data }) => {
+          if (data.abort) {
+            port.close();
+            controller.error(new Error('aborted')); // the browser marks the download failed and drops the file
+            return;
+          }
+          if (data.chunk) {
+            controller.enqueue(new Uint8Array(data.chunk));
+            enqueued += data.chunk.byteLength;
+          }
+          if (data.done) {
+            port.close();
+            controller.close();
+          }
+        };
+      },
+      // highWaterMark 0: pull runs only when the reader is waiting on an empty queue, so
+      // everything enqueued so far has really been consumed by the browser.
+      pull() {
+        port.postMessage({ pulled: enqueued });
+      },
+      cancel() {
+        port.postMessage({ cancel: true }); // user cancelled the download: unblock the page's writes
+        port.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(body, {
+    headers: {
+      'Content-Type': dl.mime || 'application/octet-stream',
+      'Content-Length': String(dl.size),
+      'Content-Disposition': dl.disposition,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -33,6 +94,11 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Before the navigate branch: the hidden download iframe's request is a navigation.
+  if (url.pathname.startsWith(DL)) {
+    event.respondWith(download(url.pathname.slice(DL.length)));
+    return;
+  }
   if (url.pathname.startsWith('/socket.io/') || url.pathname === '/healthz' || url.pathname === '/sw.js') return;
 
   // The app page: network first; offline, the last copy (any ?view= maps to the same page).
