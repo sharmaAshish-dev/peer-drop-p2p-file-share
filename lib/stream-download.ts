@@ -15,6 +15,7 @@ export async function canStreamDownloads(): Promise<boolean> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
   const ua = navigator.userAgent;
   if (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\/|Firefox\//.test(ua)) return false;
+  if (!(await navigator.serviceWorker.getRegistration())) return false; // dev: none registered, don't wait 3 s
   const reg = await Promise.race([navigator.serviceWorker.ready, timeout(3000)]);
   return !!reg?.active;
 }
@@ -22,8 +23,8 @@ export async function canStreamDownloads(): Promise<boolean> {
 export interface StreamSink {
   /** Resolves once fewer than 8 MiB are in flight; rejects if the download was aborted or cancelled. */
   write(data: Uint8Array): Promise<void>;
-  /** Ends the download with an optional last chunk. */
-  finish(last: Uint8Array | null): void;
+  /** Ends the download with an optional last chunk. Resolves once the browser has read it all; rejects if it cancelled or the stream was lost. */
+  finish(last: Uint8Array | null): Promise<void>;
   /** Fails the download: the browser discards the partial file. */
   abort(): void;
 }
@@ -33,14 +34,16 @@ const own = (u8: Uint8Array) => u8.slice().buffer;
 
 /** Starts a browser download of `meta.name` and returns the sink that feeds it. Call after canStreamDownloads(). */
 export async function openStreamDownload(meta: { name: string; size: number; type: string }): Promise<StreamSink> {
-  const sw = (await navigator.serviceWorker.ready).active!;
+  const sw = (await navigator.serviceWorker.ready).active;
+  if (!sw) throw new Error('no active service worker');
   const id = b64uEncode(crypto.getRandomValues(new Uint8Array(16)));
   const { port1, port2 } = new MessageChannel();
 
   let sent = 0;
   let pulled = 0;
-  let ended = false; // finish() or abort() called
-  let failed: Error | null = null; // aborted here, or cancelled by the user in the browser
+  let finished = false; // finish() called
+  let settled = false; // the browser read it all, or it was cancelled, aborted or lost: pings stop, the port closes
+  let failed: Error | null = null; // aborted here, cancelled in the browser, or lost
   let missed = 0; // pings sent since the worker last said anything on the port
   let waiters: (() => void)[] = [];
   const wake = () => {
@@ -54,10 +57,8 @@ export async function openStreamDownload(meta: { name: string; size: number; typ
     port1.onmessage = ({ data }) => {
       missed = 0;
       if (typeof data?.pulled === 'number') pulled = data.pulled;
-      if (data?.cancel) {
-        failed ??= new Error('download cancelled');
-        end();
-      }
+      if (data?.cancel) settle(new Error('download cancelled'));
+      if (data?.closed) settle(null);
       resolve(true);
       wake();
     };
@@ -78,45 +79,50 @@ export async function openStreamDownload(meta: { name: string; size: number; typ
   // hang. Counted in pings, not time: a hidden tab's timers can be throttled to once a minute.
   const ping = setInterval(() => {
     if (missed >= 3) {
-      failed ??= new Error('download stalled: service worker lost the stream');
       port1.postMessage({ abort: true });
-      port1.close();
-      end();
+      settle(new Error('download stalled: service worker lost the stream'));
     } else {
       missed++;
       sw.postMessage({ type: 'peerdrop-ping', id });
     }
   }, 10_000);
 
-  function end() {
-    if (ended) return;
-    ended = true;
+  let done!: (err: Error | null) => void;
+  const result = new Promise<void>((resolve, reject) => (done = (err) => (err ? reject(err) : resolve())));
+  result.catch(() => {}); // only finish() hands it out
+
+  function settle(err: Error | null) {
+    if (settled) return;
+    settled = true;
+    failed ??= err;
     clearInterval(ping);
+    port1.close();
     setTimeout(() => iframe.remove(), 60_000);
     wake();
+    done(failed);
   }
 
   return {
     async write(data) {
       if (failed) throw failed;
-      if (ended) throw new Error('download already finished');
+      if (finished || settled) throw new Error('download already finished');
       const buf = own(data);
       sent += buf.byteLength;
       port1.postMessage({ chunk: buf }, [buf]);
-      while (!ended && sent - pulled >= WINDOW) await new Promise<void>((r) => waiters.push(r));
+      while (!settled && sent - pulled >= WINDOW) await new Promise<void>((r) => waiters.push(r));
       if (failed) throw failed;
     },
     finish(last) {
-      if (ended) return;
+      if (finished || settled) return result;
+      finished = true;
       const chunk = last && own(last);
       port1.postMessage(chunk ? { done: true, chunk } : { done: true }, chunk ? [chunk] : []);
-      end();
+      return result; // keeps pinging until the worker reports the browser read it all
     },
     abort() {
-      if (ended) return;
-      failed = new Error('download aborted');
+      if (settled) return;
       port1.postMessage({ abort: true });
-      end();
+      settle(new Error('download aborted'));
     },
   };
 }

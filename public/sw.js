@@ -37,6 +37,13 @@ function download(id) {
     port.close();
   };
   let enqueued = 0;
+  let closing = false; // the page sent its last chunk; close once the browser has read it all
+  let waiting = false; // the reader is waiting on an empty queue (pull ran, nothing enqueued since)
+  const close = (controller) => {
+    controller.close();
+    port.postMessage({ closed: true }); // the file is fully in the download manager's hands
+    stop();
+  };
   const body = new ReadableStream(
     {
       start(controller) {
@@ -49,16 +56,20 @@ function download(id) {
           if (data.chunk) {
             controller.enqueue(new Uint8Array(data.chunk));
             enqueued += data.chunk.byteLength;
+            waiting = false;
           }
           if (data.done) {
-            stop();
-            controller.close();
+            // Not closed yet: a cancel (download denied or cancelled, disk error) must still reach the page.
+            closing = true;
+            if (waiting) close(controller); // nothing left to read, and no pull is coming
           }
         };
       },
       // highWaterMark 0: pull runs only when the reader is waiting on an empty queue, so
       // everything enqueued so far has really been consumed by the browser.
-      pull() {
+      pull(controller) {
+        if (closing) return close(controller);
+        waiting = true;
         port.postMessage({ pulled: enqueued });
       },
       cancel() {
@@ -75,6 +86,7 @@ function download(id) {
       'Content-Disposition': dl.disposition,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox', // a peer-declared text/html must never run script in our origin
     },
   });
 }
