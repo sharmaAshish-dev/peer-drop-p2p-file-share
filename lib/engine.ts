@@ -35,6 +35,7 @@ import {
   type Control,
   type FileMeta,
 } from './protocol';
+import { canStreamDownloads, openStreamDownload, type StreamSink } from './stream-download';
 
 type PeerDropSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -87,6 +88,7 @@ interface Download {
   chunksWritten: number;
   startedAt: number;
   dir: FileSystemDirectoryHandle | null;
+  stream: boolean;
   current: {
     idx: number;
     expected: number;
@@ -94,7 +96,25 @@ interface Download {
     hasher: ChunkHasher;
     writable: FileSystemWritableFileStream | null;
     parts: Uint8Array[] | null;
+    sink: HeldSink | null;
   } | null;
+}
+
+/** Keeps the latest chunk back from a StreamSink, so a file only completes in the browser once its hash verifies. */
+export class HeldSink {
+  private held: Uint8Array | null = null;
+  constructor(private sink: StreamSink) {}
+  async push(data: Uint8Array) {
+    const prev = this.held;
+    this.held = data;
+    if (prev) await this.sink.write(prev);
+  }
+  finish() {
+    this.sink.finish(this.held);
+  }
+  abort() {
+    this.sink.abort();
+  }
 }
 
 class Cancelled extends Error {}
@@ -927,13 +947,15 @@ export class PeerDropEngine {
         return; // user cancelled the picker
       }
     }
+    const stream = !dir && (await canStreamDownloads());
+    if (this.download) return; // a second click started one while we waited
     const total = idxs.reduce((s, i) => s + (this.manifest.find((f) => f.idx === i)?.size ?? 0), 0);
-    this.download = { idxs, total, done: 0, chunksWritten: 0, startedAt: Date.now(), dir, current: null };
+    this.download = { idxs, total, done: 0, chunksWritten: 0, startedAt: Date.now(), dir, stream, current: null };
     idxs.forEach((i) => this.fileState.set(i, 'queued'));
     this.phase = 'receiving';
     this.paused = false;
     await seeder.send({ type: 'request', files: idxs });
-    this.log('info', 'xfer', `Requested ${idxs.length} object(s) · ${dir ? 'streaming to folder' : 'buffering in memory'}`);
+    this.log('info', 'xfer', `Requested ${idxs.length} object(s) · ${dir ? 'streaming to folder' : stream ? 'streaming to Downloads' : 'buffering in memory'}`);
     this.updateWakeLock();
     this.changed();
   }
@@ -944,6 +966,7 @@ export class PeerDropEngine {
     this.download = null;
     if (d.current) {
       this.fileState.set(d.current.idx, 'failed');
+      d.current.sink?.abort();
       await d.current.writable?.abort().catch(() => {});
     }
     d.idxs.forEach((i) => this.fileState.get(i) === 'queued' && this.fileState.set(i, 'queued'));
@@ -1018,7 +1041,23 @@ export class PeerDropEngine {
       for (const seg of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(seg, { create: true });
       writable = await (await dir.getFileHandle(parts[parts.length - 1]!, { create: true })).createWritable();
     }
-    d.current = { idx, expected: 0, received: 0, hasher: new ChunkHasher(), writable, parts: writable ? null : [] };
+    let sink: HeldSink | null = null;
+    if (d.stream) {
+      try {
+        const name = safePathParts(meta.path || meta.name).join('_');
+        sink = new HeldSink(await openStreamDownload({ name, size: meta.size, type: meta.type || 'application/octet-stream' }));
+      } catch (e) {
+        d.stream = false;
+        this.log('warn', 'xfer', `Streaming unavailable (${(e as Error).message}) · buffering in memory`);
+      }
+    }
+    if (this.download !== d) {
+      // stopped while the file or sink was opening
+      sink?.abort();
+      await writable?.abort().catch(() => {});
+      return;
+    }
+    d.current = { idx, expected: 0, received: 0, hasher: new ChunkHasher(), writable, parts: writable || sink ? null : [], sink };
     this.fileState.set(idx, 'active');
     this.changed();
   }
@@ -1030,7 +1069,16 @@ export class PeerDropEngine {
     const declared = this.manifest.find((f) => f.idx === file)?.size ?? 0;
     if (cur.received + data.length > declared) return this.protocolError('file larger than declared');
     if (cur.writable) await cur.writable.write(data as Uint8Array<ArrayBuffer>);
-    else cur.parts!.push(data);
+    else if (cur.sink) {
+      try {
+        await cur.sink.push(data);
+      } catch (e) {
+        if (this.download !== d) return; // already stopped; abortDownload aborted the sink
+        const reason = (e as Error).message;
+        p.send({ type: 'cancel', reason });
+        return this.abortDownload(reason);
+      }
+    } else cur.parts!.push(data);
     await cur.hasher.add(data);
     cur.expected++;
     cur.received += data.length;
@@ -1048,7 +1096,10 @@ export class PeerDropEngine {
     const hash = await cur.hasher.digest();
     const ok = hash === msg.hash && cur.received === meta.size && (!meta.hash || meta.hash === hash);
     if (cur.writable) await cur.writable.close();
-    else {
+    else if (cur.sink) {
+      if (ok) cur.sink.finish();
+      else cur.sink.abort();
+    } else {
       const url = URL.createObjectURL(new Blob(cur.parts as BlobPart[], { type: meta.type || 'application/octet-stream' }));
       this.fileUrls.set(meta.idx, url);
       if (ok) this.saveUrl(url, safePathParts(meta.path || meta.name).join('_'));
@@ -1064,6 +1115,7 @@ export class PeerDropEngine {
   private async onComplete(p: PeerConn) {
     const d = this.download;
     if (!d) return;
+    if (d.current) return this.protocolError('complete before file-end');
     this.download = null;
     this.phase = 'done';
     const secs = (Date.now() - d.startedAt) / 1000;

@@ -61,6 +61,7 @@ interface Row {
   note?: string;
   progress?: number;
   status?: 'queued' | 'active' | 'verified' | 'mismatch' | 'failed';
+  savable?: boolean;
 }
 
 function ManifestTable({
@@ -137,7 +138,7 @@ function ManifestTable({
                 <span className="k-hash">{shortHash(r.hash)}</span>
                 {r.status === 'verified' && <Icon.Check size={14} className="k-ok" />}
                 {r.status === 'mismatch' && <Icon.X size={14} className="k-bad" />}
-                {onSave && r.status === 'verified' && (
+                {onSave && r.status === 'verified' && r.savable !== false && (
                   <button className="k-icon-btn" aria-label={`Save ${r.name}`} onClick={(ev) => (ev.stopPropagation(), onSave(r.idx))}>
                     <Icon.Download size={14} />
                   </button>
@@ -528,7 +529,7 @@ function GuestRoom({ onInvite }: { onInvite: () => void }) {
   const rows: Row[] = e.manifest.map((f) => {
     const st = e.fileState.get(f.idx);
     const cur = d?.current?.idx === f.idx ? d.current : null;
-    return { ...f, status: st, progress: cur ? cur.received / Math.max(1, f.size) : st === 'active' ? 0 : undefined };
+    return { ...f, status: st, savable: e.fileUrls.has(f.idx), progress: cur ? cur.received / Math.max(1, f.size) : st === 'active' ? 0 : undefined };
   });
   const selectedBytes = e.manifest.filter((f) => e.selection.has(f.idx)).reduce((s, f) => s + f.size, 0);
   const seeder = [...e.peers.values()][0];

@@ -1,7 +1,7 @@
 // Engine logic behind drag & drop: staging (dedupe) and drag-to-reorder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PeerDropEngine } from '../lib/engine';
+import { HeldSink, PeerDropEngine } from '../lib/engine';
 
 const file = (name: string, size: number, lastModified: number) => new File([new Uint8Array(size)], name, { lastModified });
 const names = (e: PeerDropEngine) => e.files.map((f) => `${f.meta.idx}:${f.meta.name}`);
@@ -36,4 +36,21 @@ test('setOrder / moveFile reorder and re-index; both are locked once a session i
   e.setOrder([e.files[1]!, e.files[0]!, e.files[2]!]);
   e.removeFile(0);
   assert.deepEqual(names(e), ['0:y.txt', '1:x.txt', '2:z.txt']);
+});
+
+test('HeldSink withholds the last chunk until finish', async () => {
+  const log: string[] = [];
+  const fake = { write: async (d: Uint8Array) => void log.push(`w${d[0]}`), finish: (l: Uint8Array | null) => void log.push(`f${l?.[0] ?? '-'}`), abort: () => void log.push('a') };
+  const h = new HeldSink(fake);
+  await h.push(Uint8Array.of(1)); await h.push(Uint8Array.of(2)); await h.push(Uint8Array.of(3));
+  assert.deepEqual(log, ['w1', 'w2']);
+  h.finish();
+  assert.deepEqual(log, ['w1', 'w2', 'f3']);
+});
+test('HeldSink on an empty file finishes with nothing; abort never finishes', async () => {
+  const log: string[] = [];
+  const fake = { write: async () => void log.push('w'), finish: (l: Uint8Array | null) => void log.push(`f${l ? 'x' : '-'}`), abort: () => void log.push('a') };
+  new HeldSink(fake).finish();
+  const h = new HeldSink(fake); await h.push(Uint8Array.of(9)); h.abort();
+  assert.deepEqual(log, ['f-', 'a']);
 });
