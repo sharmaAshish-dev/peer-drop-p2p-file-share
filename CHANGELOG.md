@@ -10,9 +10,16 @@ All notable changes to this project are documented here. The format follows
 - `setup.sh`: one command that installs PeerDrop on a server the first time (code, `.env`, PM2, build,
   nginx and HTTPS for a subdomain, health check) and upgrades it on every later run. Works from a checkout
   or as `curl … | bash`, and refuses to start a second copy if PeerDrop already runs elsewhere.
+- Peer cards show how a direct link runs: `Direct · local network`, `Direct · via internet` or
+  `Via TURN server`. An internet link adds a note that its speed is limited by your internet upload, and
+  that turning off client isolation on the router allows a local link.
 
 ### Changed
 - `scripts/setup-nginx.sh` runs as root without `sudo`, and uses `sudo` only for other users.
+- Downloads that don't go to a chosen folder now stream into the browser's download manager, so memory
+  stays flat however large the file. A file finishes downloading only after its hash verifies; a
+  mismatch, a cancel or a lost connection fails the download and leaves no partial file. Safari keeps
+  the in-memory download, and the log says which path a transfer uses.
 
 ## [0.2.0] - 2026-12-05
 

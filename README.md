@@ -43,8 +43,11 @@ sender browser ──Socket.IO (signaling only)── Node server ──── r
   chunk-tree SHA-256 (SHA-256 over per-chunk SHA-256s), checked before the "verified" badge appears.
 - **Relay fallback.** If no direct path appears in 8 s (or a receiver disables direct P2P), frames go through the
   server, still encrypted. The direct attempt keeps going, and the transfer moves onto it as soon as it connects.
-- **Downloads.** Chromium can stream straight into a folder (File System Access API, no memory limit).
-  Other browsers buffer in memory and save each file.
+- **Downloads.** Three paths, and the log says which one a transfer uses. With "Save to folder" on, Chromium
+  streams straight into the chosen folder (File System Access API). Otherwise the service worker streams each
+  file into the browser's download manager, so memory stays flat; the file finishes only after its hash
+  verifies, and fails with no partial file left on a mismatch, cancel or lost connection. Safari, and any
+  browser without an active service worker (dev mode, some first visits), buffers in memory and saves each file.
 
 ## Firebase (metadata store)
 

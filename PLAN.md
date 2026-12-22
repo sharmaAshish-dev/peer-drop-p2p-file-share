@@ -37,8 +37,8 @@ and right password, chat, kick, multiple receivers at once, and session history.
 
 **Phase 2: reliability**
 - Resume interrupted transfers (chunk bitmap and a reconnect token).
-- Service-worker streaming download for Firefox/Safari (no RAM ceiling).
-- Optional per-file SHA-256 manifest and a "verified" badge.
+- Done: service-worker streaming download into the browser's download manager (no RAM ceiling); Safari keeps the in-memory download. See the [design](docs/superpowers/specs/2026-12-22-transfer-speed-design.md).
+- Done (0.1.0): per-file SHA-256 manifest and a "verified" badge.
 - Parallel DataChannels to saturate LAN links.
 
 **Phase 3: usefulness**
