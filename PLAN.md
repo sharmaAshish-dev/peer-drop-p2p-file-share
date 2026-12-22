@@ -29,7 +29,7 @@ and right password, chat, kick, multiple receivers at once, and session history.
 5. **Relay fallback**: if P2P doesn't connect in about 8 s, chunks go through the server's WebSocket. They stay encrypted, so the server only sees ciphertext.
 6. **Many receivers at once**: each receiver gets its own peer connection.
 7. **The receiver chooses**: it sees the manifest (names, sizes, message) and downloads all files or only some.
-8. **Stream to disk**: uses the File System Access API where available (Chromium), otherwise an in-memory Blob.
+8. **Stream to disk**: into a chosen folder with the File System Access API (Chromium, "save to folder"); otherwise streamed through the service worker into the browser's download manager, each file finishing only after its hash verifies. In-memory Blob only on Safari or with no active service worker.
 9. **Two-way text**: a quick text/notes channel between sender and receivers.
 10. **Live progress**: speed, ETA, connection type (direct or relay) and peer count, with a wake lock during transfers.
 
