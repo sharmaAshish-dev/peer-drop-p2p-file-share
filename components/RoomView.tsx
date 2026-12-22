@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AnimatePresence, Reorder, motion, useDragControls } from 'motion/react';
-import { bytesParts, fmtBytes, shortHash } from '@/lib/protocol';
+import { bytesParts, fmtBytes, INTERNET_WARNING, routeLabel, routeOf, shortHash } from '@/lib/protocol';
 import type { PeerDropEngine, LocalFile } from '@/lib/engine';
 import { LogStream } from './LogStream';
 import { AnimatedNumber, Btn, Icon, Label, LiveDot, Panel, ProgressBar, Sparkline, Split, Toggle, spring, useEngine } from './ui';
@@ -288,8 +288,9 @@ export function PeerTelemetry() {
               <div className="grow">
                 <div>{p.name || `Peer_${p.id.slice(0, 4)}`}</div>
                 <small>
-                  {p.mode === 'relay' ? 'Relay: WSS' : p.mode === 'direct' ? `Direct: ${p.candidateType ?? 'p2p'}` : 'Negotiating…'}
+                  {p.mode === 'relay' ? 'Relay: WSS' : p.mode === 'direct' ? routeLabel(routeOf(p.candidateType, p.ip)) : 'Negotiating…'}
                 </small>
+                {p.mode === 'direct' && routeOf(p.candidateType, p.ip) === 'internet' && <small className="k-warn">{INTERNET_WARNING}</small>}
               </div>
               <div className="k-tel-lat">
                 <strong>{p.rtt !== null ? `${Math.round(p.rtt)}ms` : '—'}</strong>

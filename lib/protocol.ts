@@ -210,6 +210,11 @@ export function routeOf(candidateType: string | null, address: string | null): R
   return a.endsWith('.local') || PRIVATE_V4.test(a) || PRIVATE_V6.test(a) ? 'local' : 'internet';
 }
 
+/** Peer-card text for a direct link's route. */
+export const routeLabel = (r: Route): string =>
+  r === 'turn' ? 'Via TURN server' : r === 'local' ? 'Direct · local network' : r === 'internet' ? 'Direct · via internet' : 'Direct';
+export const INTERNET_WARNING = 'Speed limited by your internet upload. Turning off client isolation on the router allows a local link.';
+
 /** Content-Disposition for a streamed download: ASCII fallback plus the exact UTF-8 name. */
 export function contentDisposition(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]|["\\/]/g, '_');

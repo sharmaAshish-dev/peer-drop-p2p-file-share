@@ -16,6 +16,7 @@ import {
   newShareSecret,
   open,
   routeOf,
+  routeLabel,
   safePathParts,
   seal,
 } from '../lib/protocol';
@@ -127,4 +128,11 @@ test('contentDisposition is header-safe and keeps the exact UTF-8 name', () => {
   assert.doesNotMatch(fallback, /[\\/]/);
   assert.match(h.split("UTF-8''")[1]!, /^[A-Za-z0-9%._~!$&+,;=:@-]+$/);
   assert.equal(decodeURIComponent(h.split("UTF-8''")[1]!), name);
+});
+
+test('routeLabel maps each route to its label', () => {
+  assert.equal(routeLabel('turn'), 'Via TURN server');
+  assert.equal(routeLabel('local'), 'Direct · local network');
+  assert.equal(routeLabel('internet'), 'Direct · via internet');
+  assert.equal(routeLabel(null), 'Direct');
 });

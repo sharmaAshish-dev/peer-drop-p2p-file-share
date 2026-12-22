@@ -125,6 +125,7 @@ h2 { font-size: 22px; letter-spacing: -0.02em; margin: 6px 0; font-weight: 600; 
 .k-mt-s { margin-top: 8px; }
 .k-ok { color: var(--primary); }
 .k-bad { color: var(--danger); }
+.k-warn { display: block; color: var(--warn); font-family: var(--font-mono); font-size: 11px; }
 .k-label {
   font-family: var(--font-mono);
   font-size: 10px;

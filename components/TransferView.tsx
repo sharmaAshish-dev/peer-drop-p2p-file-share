@@ -1,6 +1,6 @@
 'use client';
 import { AnimatePresence, motion } from 'motion/react';
-import { bytesParts, fmtDuration } from '@/lib/protocol';
+import { bytesParts, fmtDuration, routeLabel, routeOf } from '@/lib/protocol';
 import { AnimatedNumber, Btn, Label, Panel, ProgressBar, Split, spring, useEngine } from './ui';
 
 const nodeName = (id: string) => `NODE_0x${id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase()}`;
@@ -117,7 +117,7 @@ export function TransferView() {
                   <i className={`k-sq tone-${tone}`} />
                 </div>
                 <div className="k-mono k-xs">
-                  IP: {p.mode === 'relay' ? 'via relay (hidden)' : p.ip ?? (p.candidateType ? 'hidden by browser (mDNS)' : 'resolving…')} {p.candidateType && `· ${p.candidateType}`}
+                  IP: {p.mode === 'relay' ? 'via relay (hidden)' : p.ip ?? (p.candidateType ? 'hidden by browser (mDNS)' : 'resolving…')} {p.mode === 'direct' && `· ${routeLabel(routeOf(p.candidateType, p.ip))}`}
                 </div>
                 <div className="k-mono k-xs">LATENCY: {p.rtt !== null ? `${Math.round(p.rtt)}ms` : '—'}</div>
                 <ProgressBar value={pf} thin tone={tone === 'danger' ? 'danger' : 'primary'} />
