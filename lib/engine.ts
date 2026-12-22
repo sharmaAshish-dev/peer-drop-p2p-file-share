@@ -109,8 +109,9 @@ export class HeldSink {
     this.held = data;
     if (prev) await this.sink.write(prev);
   }
+  /** Resolves once the browser has read the whole file; rejects if it cancelled, failed or lost the stream. */
   finish() {
-    this.sink.finish(this.held);
+    return this.sink.finish(this.held);
   }
   abort() {
     this.sink.abort();
@@ -492,6 +493,8 @@ export class PeerDropEngine {
   fileState = new Map<number, FileRxState>();
   fileUrls = new Map<number, string>();
   download: Download | null = null;
+  /** Seam for tests. */
+  openStream = openStreamDownload;
   private hashParams: { r: string; k: string; p: boolean } | null = null;
   private secret: Uint8Array | null = null;
   passwordError = '';
@@ -1045,7 +1048,7 @@ export class PeerDropEngine {
     if (d.stream) {
       try {
         const name = safePathParts(meta.path || meta.name).join('_');
-        sink = new HeldSink(await openStreamDownload({ name, size: meta.size, type: meta.type || 'application/octet-stream' }));
+        sink = new HeldSink(await this.openStream({ name, size: meta.size, type: meta.type || 'application/octet-stream' }));
       } catch (e) {
         d.stream = false;
         this.log('warn', 'xfer', `Streaming unavailable (${(e as Error).message}) · buffering in memory`);
@@ -1065,7 +1068,8 @@ export class PeerDropEngine {
   async onChunk(p: PeerConn, file: number, chunk: number, data: Uint8Array) {
     const d = this.download;
     const cur = d?.current;
-    if (!d || !cur || cur.idx !== file || cur.expected !== chunk) return this.protocolError('out-of-order chunk');
+    if (!d) return; // chunks still queued when the download stopped
+    if (!cur || cur.idx !== file || cur.expected !== chunk) return this.protocolError('out-of-order chunk');
     const declared = this.manifest.find((f) => f.idx === file)?.size ?? 0;
     if (cur.received + data.length > declared) return this.protocolError('file larger than declared');
     if (cur.writable) await cur.writable.write(data as Uint8Array<ArrayBuffer>);
@@ -1094,11 +1098,29 @@ export class PeerDropEngine {
     const meta = this.manifest.find((f) => f.idx === msg.idx);
     if (!d || !cur || !meta || cur.idx !== msg.idx) return this.protocolError('unexpected file-end');
     const hash = await cur.hasher.digest();
+    if (this.download !== d) return; // stopped meanwhile: abortDownload marked the file failed
     const ok = hash === msg.hash && cur.received === meta.size && (!meta.hash || meta.hash === hash);
     if (cur.writable) await cur.writable.close();
     else if (cur.sink) {
-      if (ok) cur.sink.finish();
-      else cur.sink.abort();
+      if (!ok) cur.sink.abort();
+      else {
+        const failure = await cur.sink.finish().then(() => '', (e: Error) => e.message);
+        if (this.download !== d) return;
+        if (failure.startsWith('download stalled')) {
+          // the service worker is gone, so the next files would fail the same way
+          p.send({ type: 'cancel', reason: failure });
+          return this.abortDownload(failure);
+        }
+        if (failure) {
+          // only this file is lost (e.g. the browser blocked or cancelled it): the rest go on
+          this.fileState.set(meta.idx, 'failed');
+          this.log('err', 'xfer', `Not saved: ${meta.name} · ${failure}`);
+          d.current = null;
+          p.send({ type: 'ack', chunks: d.chunksWritten });
+          this.changed();
+          return;
+        }
+      }
     } else {
       const url = URL.createObjectURL(new Blob(cur.parts as BlobPart[], { type: meta.type || 'application/octet-stream' }));
       this.fileUrls.set(meta.idx, url);
