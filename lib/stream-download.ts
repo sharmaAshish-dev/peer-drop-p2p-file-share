@@ -41,7 +41,7 @@ export async function openStreamDownload(meta: { name: string; size: number; typ
   let pulled = 0;
   let ended = false; // finish() or abort() called
   let failed: Error | null = null; // aborted here, or cancelled by the user in the browser
-  let heard = Date.now(); // last message from the worker on the port
+  let missed = 0; // pings sent since the worker last said anything on the port
   let waiters: (() => void)[] = [];
   const wake = () => {
     const w = waiters;
@@ -52,7 +52,7 @@ export async function openStreamDownload(meta: { name: string; size: number; typ
   // The worker answers { pulled: 0 } once it has the entry, so the iframe below can't beat it there.
   const registered = new Promise<true>((resolve) => {
     port1.onmessage = ({ data }) => {
-      heard = Date.now();
+      missed = 0;
       if (typeof data?.pulled === 'number') pulled = data.pulled;
       if (data?.cancel) {
         failed ??= new Error('download cancelled');
@@ -73,15 +73,19 @@ export async function openStreamDownload(meta: { name: string; size: number; typ
   iframe.src = `/__peerdrop/dl/${id}`;
   document.body.appendChild(iframe);
   // Chrome may stop an idle worker mid-download; any message event keeps it alive. The worker
-  // answers { alive: true } on the port while it holds the stream; 30 s of silence means it was
-  // restarted or the iframe's fetch never reached it, so fail rather than let write() hang.
-  heard = Date.now();
+  // answers { alive: true } on the port while it holds the stream; 3 unanswered pings in a row
+  // mean it was restarted or the iframe's fetch never reached it, so fail rather than let write()
+  // hang. Counted in pings, not time: a hidden tab's timers can be throttled to once a minute.
   const ping = setInterval(() => {
-    if (Date.now() - heard > 30_000) {
+    if (missed >= 3) {
       failed ??= new Error('download stalled: service worker lost the stream');
       port1.postMessage({ abort: true });
+      port1.close();
       end();
-    } else sw.postMessage({ type: 'peerdrop-ping', id });
+    } else {
+      missed++;
+      sw.postMessage({ type: 'peerdrop-ping', id });
+    }
   }, 10_000);
 
   function end() {
