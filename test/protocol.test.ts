@@ -6,6 +6,7 @@ import {
   b64uDecode,
   b64uEncode,
   bytesParts,
+  contentDisposition,
   decodeFrame,
   deriveKey,
   encodeChunk,
@@ -14,6 +15,7 @@ import {
   hashBlob,
   newShareSecret,
   open,
+  routeOf,
   safePathParts,
   seal,
 } from '../lib/protocol';
@@ -102,4 +104,27 @@ test('formatters', () => {
   assert.deepEqual(bytesParts(56_700_000_000), ['56.7', 'GB']);
   assert.equal(fmtDuration(262), '00:04:22');
   assert.equal(fmtDuration(NaN), '--:--:--');
+});
+
+test('routeOf classifies the selected candidate', () => {
+  assert.equal(routeOf('relay', '203.0.113.9'), 'turn');
+  for (const a of ['192.168.1.4', '10.0.0.2', '172.20.1.1', '169.254.3.3', '127.0.0.1', 'fe80::1%en0', 'fd12::3', '::1', 'abc-123.local'])
+    assert.equal(routeOf('host', a), 'local', a);
+  assert.equal(routeOf('prflx', '192.168.1.9'), 'local');
+  assert.equal(routeOf('srflx', '203.0.113.9'), 'internet');
+  assert.equal(routeOf('host', '172.32.0.1'), 'internet');
+  assert.equal(routeOf('host', null), 'local');
+  assert.equal(routeOf('srflx', null), 'internet');
+  assert.equal(routeOf(null, null), null);
+});
+
+test('contentDisposition is header-safe and keeps the exact UTF-8 name', () => {
+  assert.equal(contentDisposition('a.txt'), `attachment; filename="a.txt"; filename*=UTF-8''a.txt`);
+  const name = 'ré"sumé/\\😀.pdf';
+  const h = contentDisposition(name);
+  const fallback = /filename="([^"]*)"/.exec(h)![1]!;
+  assert.match(fallback, /^[\x20-\x7e]+$/);
+  assert.doesNotMatch(fallback, /[\\/]/);
+  assert.match(h.split("UTF-8''")[1]!, /^[A-Za-z0-9%._~!$&+,;=:@-]+$/);
+  assert.equal(decodeURIComponent(h.split("UTF-8''")[1]!), name);
 });

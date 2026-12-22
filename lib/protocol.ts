@@ -194,3 +194,25 @@ export function fmtDuration(sec: number): string {
 
 export const shortHash = (h: string | null) => (h ? `${h.slice(0, 4)}…${h.slice(-4)}` : '········');
 export const shortId = (id: string) => `#${id.slice(0, 4)}..${id.slice(-3)}`.toLowerCase();
+
+// ------------------------------------------------------------------ route & download headers
+export type Route = 'local' | 'internet' | 'turn' | null;
+
+const PRIVATE_V4 = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/;
+const PRIVATE_V6 = /^(::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/;
+
+/** Peer-card label for the selected ICE pair: relayed, on a private address, or public. */
+export function routeOf(candidateType: string | null, address: string | null): Route {
+  if (candidateType === null && address === null) return null;
+  if (candidateType === 'relay') return 'turn';
+  if (address === null) return candidateType === 'host' ? 'local' : 'internet';
+  const a = address.toLowerCase().split('%')[0]!;
+  return a.endsWith('.local') || PRIVATE_V4.test(a) || PRIVATE_V6.test(a) ? 'local' : 'internet';
+}
+
+/** Content-Disposition for a streamed download: ASCII fallback plus the exact UTF-8 name. */
+export function contentDisposition(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\/]/g, '_');
+  const star = encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${star}`;
+}
