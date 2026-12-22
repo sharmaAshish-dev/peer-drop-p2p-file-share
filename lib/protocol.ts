@@ -217,7 +217,8 @@ export const INTERNET_WARNING = 'Speed limited by your internet upload. Turning 
 
 /** Content-Disposition for a streamed download: ASCII fallback plus the exact UTF-8 name. */
 export function contentDisposition(name: string): string {
-  const ascii = name.replace(/[^\x20-\x7e]|["\\/]/g, '_');
+  name = name.toWellFormed(); // the name comes from the peer; a lone surrogate would make encodeURIComponent throw
+  const ascii = name.replace(/[^\x20-\x7e]|["\\/%]/g, '_'); // some agents percent-decode the fallback
   const star = encodeURIComponent(name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
   return `attachment; filename="${ascii}"; filename*=UTF-8''${star}`;
 }

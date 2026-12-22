@@ -130,6 +130,12 @@ test('contentDisposition is header-safe and keeps the exact UTF-8 name', () => {
   assert.equal(decodeURIComponent(h.split("UTF-8''")[1]!), name);
 });
 
+test('contentDisposition survives a lone surrogate and keeps % out of the fallback', () => {
+  const h = contentDisposition('a\uD800b%41.txt');
+  assert.equal(/filename="([^"]*)"/.exec(h)![1], 'a_b_41.txt');
+  assert.equal(decodeURIComponent(h.split("UTF-8''")[1]!), 'a\uFFFDb%41.txt');
+});
+
 test('routeLabel maps each route to its label', () => {
   assert.equal(routeLabel('turn'), 'Via TURN server');
   assert.equal(routeLabel('local'), 'Direct · local network');
