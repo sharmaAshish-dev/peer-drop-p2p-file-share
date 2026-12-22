@@ -14,10 +14,14 @@ const STATIC_MAX = 120; // old builds' assets are trimmed beyond this
 // page -> port -> ReadableStream -> the browser's download manager, never into a cache.
 const DL = '/__peerdrop/dl/';
 const downloads = new Map(); // id -> { port, size, mime, disposition }; consumed on first fetch
+const streaming = new Map(); // id -> port, while its response is being read
 
 self.addEventListener('message', (event) => {
   const d = event.data;
-  if (!d || d.type !== 'peerdrop-dl' || typeof d.id !== 'string' || !event.ports[0]) return; // 'peerdrop-ping' only keeps us alive
+  // The ping event keeps us alive; the reply tells the page this worker still holds the stream
+  // (a restarted worker has lost it, and stays silent).
+  if (d && d.type === 'peerdrop-ping') return streaming.get(d.id)?.postMessage({ alive: true });
+  if (!d || d.type !== 'peerdrop-dl' || typeof d.id !== 'string' || !event.ports[0]) return;
   downloads.set(d.id, { port: event.ports[0], size: d.size, mime: d.mime, disposition: d.disposition });
   event.ports[0].postMessage({ pulled: 0 }); // tells the page the entry exists, so the iframe can't race it
 });
@@ -27,13 +31,18 @@ function download(id) {
   if (!dl) return new Response(null, { status: 404 });
   downloads.delete(id);
   const { port } = dl;
+  streaming.set(id, port);
+  const stop = () => {
+    streaming.delete(id);
+    port.close();
+  };
   let enqueued = 0;
   const body = new ReadableStream(
     {
       start(controller) {
         port.onmessage = ({ data }) => {
           if (data.abort) {
-            port.close();
+            stop();
             controller.error(new Error('aborted')); // the browser marks the download failed and drops the file
             return;
           }
@@ -42,7 +51,7 @@ function download(id) {
             enqueued += data.chunk.byteLength;
           }
           if (data.done) {
-            port.close();
+            stop();
             controller.close();
           }
         };
@@ -54,7 +63,7 @@ function download(id) {
       },
       cancel() {
         port.postMessage({ cancel: true }); // user cancelled the download: unblock the page's writes
-        port.close();
+        stop();
       },
     },
     { highWaterMark: 0 },
