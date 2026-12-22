@@ -1036,7 +1036,8 @@ export class PeerDropEngine {
   private async onFileStart(idx: number) {
     const d = this.download;
     const meta = this.manifest.find((f) => f.idx === idx);
-    if (!d || !meta || !d.idxs.includes(idx) || d.current) return this.protocolError('unexpected file-start');
+    if (!d) return; // frames still queued when the download stopped
+    if (!meta || !d.idxs.includes(idx) || d.current) return this.protocolError('unexpected file-start');
     let writable: FileSystemWritableFileStream | null = null;
     if (d.dir) {
       const parts = safePathParts(meta.path || meta.name);
@@ -1068,7 +1069,7 @@ export class PeerDropEngine {
   async onChunk(p: PeerConn, file: number, chunk: number, data: Uint8Array) {
     const d = this.download;
     const cur = d?.current;
-    if (!d) return; // chunks still queued when the download stopped
+    if (!d) return; // frames still queued when the download stopped
     if (!cur || cur.idx !== file || cur.expected !== chunk) return this.protocolError('out-of-order chunk');
     const declared = this.manifest.find((f) => f.idx === file)?.size ?? 0;
     if (cur.received + data.length > declared) return this.protocolError('file larger than declared');
@@ -1096,7 +1097,8 @@ export class PeerDropEngine {
     const d = this.download;
     const cur = d?.current;
     const meta = this.manifest.find((f) => f.idx === msg.idx);
-    if (!d || !cur || !meta || cur.idx !== msg.idx) return this.protocolError('unexpected file-end');
+    if (!d) return;
+    if (!cur || !meta || cur.idx !== msg.idx) return this.protocolError('unexpected file-end');
     const hash = await cur.hasher.digest();
     if (this.download !== d) return; // stopped meanwhile: abortDownload marked the file failed
     const ok = hash === msg.hash && cur.received === meta.size && (!meta.hash || meta.hash === hash);

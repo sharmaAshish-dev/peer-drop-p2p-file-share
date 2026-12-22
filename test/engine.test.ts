@@ -98,13 +98,15 @@ test('a sink write failure cancels the transfer and stops the download', async (
   assert.equal(g.e.fileState.get(0), 'failed');
 });
 
-test('chunks still queued after an abort are dropped quietly', async () => {
+test('frames still queued after an abort are dropped quietly', async () => {
   const g = guest({});
   await g.e.onControl(g.p, { type: 'file-start', idx: 0 } as Control);
   g.e.cancelAll();
   const before = g.cancels();
   await g.e.onChunk(g.p, 0, 0, DATA[0]!);
   await g.e.onChunk(g.p, 0, 1, DATA[1]!);
+  await g.e.onControl(g.p, { type: 'file-end', idx: 0, hash: '00', chunks: 2 });
+  await g.e.onControl(g.p, { type: 'file-start', idx: 0 } as Control);
   assert.equal(g.cancels(), before, 'no extra cancel frames');
   assert.deepEqual(g.errs(), [], 'no protocol-error log lines');
 });
