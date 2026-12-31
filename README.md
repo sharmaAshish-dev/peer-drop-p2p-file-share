@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/actions/workflows/ci.yml/badge.svg)](https://github.com/sharmaAshish-dev/peer-drop-p2p-file-share/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/sharmaAshish-dev/peer-drop-p2p-file-share)
 
 Peer-to-peer, end-to-end encrypted file transfer in the browser: files stream directly between
 devices, with passwords, many receivers at once, an encrypted relay fallback and
